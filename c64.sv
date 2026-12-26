@@ -97,6 +97,9 @@ localparam CONF_STR = {
 	"P1O[10:8],Scandoubler Fx,None,HQ2x-320,HQ2x-160,CRT 25%,CRT 50%,CRT 75%;",
 	"d1P1O[32],Vertical Crop,No,Yes;",
 	"P1O[31:30],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
+	"P1O[100:99],Composite Filter,Off,Budget TV,Premium TV;",
+	"P1O[103:101],Comp. Brightness,Japan,USA,More,Much More,Too Much;",
+	"P1O[105:104],Comp. Sharpness,Off,Low,Medium,High;",
 	"P1-;",
 	"P1O[13],Left SID,6581,8580;",
 	"P1O[16],Right SID,6581,8580;",
@@ -1459,22 +1462,84 @@ drv_overlay drv_ovl (
 reg [2:0] ovl_color;
 always @(posedge CLK_VIDEO) ovl_color <= tape_ovl_color | drv_ovl_color;
 
+// --- Filtro de vídeo compuesto PAL / NTSC ---
+wire [1:0] composite_set     = status[100:99];
+wire       use_composite     = (composite_set != 2'd0);
+wire       composite_premium = (composite_set == 2'd2);
+
+wire [15:0] comp_brightness = status[103:101] == 3'd1 ? 16'hFE49 :
+                              status[103:101] == 3'd2 ? 16'd292  :
+                              status[103:101] == 3'd3 ? 16'd643  :
+                              status[103:101] == 3'd4 ? 16'd936  : 16'd0;
+
+// Dividimos CLK_VIDEO entre 2 (~31.5 MHz PAL / ~32.7 MHz NTSC) para el muestreo compuesto
+reg comp_ce = 0;
+always @(posedge CLK_VIDEO) comp_ce <= ~comp_ce;
+
+wire [7:0] vid_r_in = (ovl_color & 4) ? 8'hFF : ovl_color ? 8'h00 : r;
+wire [7:0] vid_g_in = (ovl_color & 2) ? 8'hFF : ovl_color ? 8'h00 : g;
+wire [7:0] vid_b_in = (ovl_color & 1) ? 8'hFF : ovl_color ? 8'h00 : b;
+
+wire signed [23:0] comp_wave;
+c64_composite_enc c64_comp_enc (
+	.clk(CLK_VIDEO),
+	.reset(~reset_n),
+	.ce(comp_ce),
+	.ntsc(ntsc),
+	.r(vid_r_in),
+	.g(vid_g_in),
+	.b(vid_b_in),
+	.hs(hsync_out),
+	.vs(vsync_out),
+	.hb(hblank),
+	.vb(vblank),
+	.comp(comp_wave)
+);
+
+wire comp_pix, comp_hs, comp_vs, comp_hb, comp_vb;
+wire [7:0] comp_r, comp_g, comp_b;
+
+composite_decoder #(.SPC(8), .HCNT_W(12), .LUMA_LP(4), .PIX_DIV(4)) composite_decoder (
+	.clk(CLK_VIDEO),
+	.reset(~reset_n),
+	.ce(comp_ce),
+	.ntsc(ntsc),
+	.comp(comp_wave),
+	.sat(8'd128),
+	.hue(8'd0),
+	.chroma_trail(composite_premium ? 4'd2 : 4'd3),
+	.sharpness({status[105:104], 2'b00}),
+	.black_stretch(2'd0),
+	.brightness(comp_brightness),
+	.contrast(16'd2857),
+	.comb_mode(composite_premium ? 2'd2 : 2'd0),
+	.ce_out(),
+	.pix_out(comp_pix),
+	.hs_out(comp_hs),
+	.vs_out(comp_vs),
+	.hb_out(comp_hb),
+	.vb_out(comp_vb),
+	.r_out(comp_r),
+	.g_out(comp_g),
+	.b_out(comp_b)
+);
+
 video_mixer #(.GAMMA(1)) video_mixer
 (
 	.CLK_VIDEO(CLK_VIDEO),
 
-	.hq2x(~status[10] & (status[9] ^ status[8])),
-	.scandoubler(scandoubler),
+	.hq2x(~status[10] & (status[9] ^ status[8]) & !use_composite),
+	.scandoubler(scandoubler & !use_composite),
 	.gamma_bus(gamma_bus),
 
-	.ce_pix(ce_pix),
-	.R((ovl_color & 4) ? 8'hFF : ovl_color ? 8'h00 : r),
-	.G((ovl_color & 2) ? 8'hFF : ovl_color ? 8'h00 : g),
-	.B((ovl_color & 1) ? 8'hFF : ovl_color ? 8'h00 : b),
-	.HSync(hsync_out),
-	.VSync(vsync_out),
-	.HBlank(hblank),
-	.VBlank(vblank),
+	.ce_pix(use_composite ? comp_pix : ce_pix),
+	.R(use_composite ? comp_r : vid_r_in),
+	.G(use_composite ? comp_g : vid_g_in),
+	.B(use_composite ? comp_b : vid_b_in),
+	.HSync(use_composite ? comp_hs : hsync_out),
+	.VSync(use_composite ? comp_vs : vsync_out),
+	.HBlank(use_composite ? comp_hb : hblank),
+	.VBlank(use_composite ? comp_vb : vblank),
 
 	.HDMI_FREEZE(HDMI_FREEZE),
 	.freeze_sync(freeze_sync),
