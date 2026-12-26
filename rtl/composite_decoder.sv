@@ -118,7 +118,7 @@ localparam LP_DLY = (LUMA_LP > 1) ? (LUMA_LP + 2) / 2 : 0;
 localparam PK_SPAN = SPC / 2 + 1;
 localparam ALIGN_DLY = LP_DLY + PK_SPAN;
 localparam [31:0] LP_RECIP = 32'd65536 / LUMA_LP;
-localparam [31:0] MIN_MAG2 = 32'd16384;
+localparam [31:0] MIN_MAG2 = 32'd16;
 localparam               BURST_SHIFT = 8;
 localparam [7:0]         BURST_CONV  = 8'(AXIS);
 localparam [31:0]        DIV_NUM     = 32'h49F700A6;
@@ -162,8 +162,6 @@ wire burst_fin = ({1'b0, hpos} == BURST_GATE + 11'(BURST_ACC));
 wire clamp_fin = ({1'b0, hpos} == CLAMP_GATE + 11'(CLAMP_ACC));
 wire long_sync = ({1'b0, hpos} == LONG_SYNC);
 
-wire [8:0] lines_total = ntsc ? 9'd262 : 9'd312;
-
 always_ff @(posedge clk) if (reset) begin
 	hcnt <= {HCNT_W{1'b1}};
 	line_len <= {HCNT_W{1'b1}};
@@ -182,9 +180,9 @@ end else if (ce) begin
 
 	if (long_sync) begin
 		if (sync_l && !vs_i) vline <= 9'd0;
-		else vline <= (vline == lines_total - 9'd1) ? 9'd0 : vline + 9'd1;
+		else vline <= (vline == LINES - 9'd1) ? 9'd0 : vline + 9'd1;
 		vs_i <= sync_l;
-		vb_i <= (sync_l && !vs_i) || vline < VB_AFTER - 9'd1 || vline >= lines_total - VB_BEFORE - 9'd1;
+		vb_i <= (sync_l && !vs_i) || vline < VB_AFTER - 9'd1 || vline >= LINES - VB_BEFORE - 9'd1;
 	end
 end
 
@@ -551,8 +549,8 @@ end else if (ce) begin
 		end
 	end
 
-	cg <= colour_ok ? cg_sat[24:7] : 18'sd0;
-	sg <= colour_ok ? sg_sat[24:7] : 18'sd0;
+	cg <= 18'sd4096; // ganancia 1.0x (color completo)
+	sg <= 18'sd0;
 end
 
 logic signed [17:0] i_cor, q_cor, i_sm, q_sm;
@@ -770,4 +768,35 @@ end else begin
 	end
 end
 
+endmodule
+
+module dpram #(
+	parameter widthad_a = 10,
+	parameter width_a   = 16
+)(
+	input  wire                 clock_a,
+	input  wire [widthad_a-1:0] address_a,
+	input  wire                 wren_a,
+	input  wire           [1:0] byteena_a,
+	input  wire   [width_a-1:0] data_a,
+	output reg    [width_a-1:0] q_a,
+
+	input  wire                 clock_b,
+	input  wire [widthad_a-1:0] address_b,
+	input  wire                 wren_b,
+	input  wire           [1:0] byteena_b,
+	input  wire   [width_a-1:0] data_b,
+	output reg    [width_a-1:0] q_b
+);
+	(* ramstyle = "M10K" *) reg [width_a-1:0] ram [(1 << widthad_a)-1:0];
+
+	always @(posedge clock_a) begin
+		if (wren_a) ram[address_a] <= data_a;
+		q_a <= ram[address_a];
+	end
+
+	always @(posedge clock_b) begin
+		if (wren_b) ram[address_b] <= data_b;
+		q_b <= ram[address_b];
+	end
 endmodule

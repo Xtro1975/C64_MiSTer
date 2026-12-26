@@ -21,13 +21,13 @@ module c64_composite_enc (
 // Niveles de voltaje en Q2.21 (1.0V = 2097152)
 localparam signed [23:0] V_SYNC  = -24'sd600000;  // ~ -0.286V
 localparam signed [23:0] V_BLANK =  24'sd0;       // 0.000V
-localparam signed [23:0] V_BURST =  24'sd300000;  // ~ 0.143V pico
+localparam signed [23:0] V_BURST =  24'sd300000;  // ~ 0.143V pico (valor original)
 
 // Contador de fase de 3 bits (SPC = 8 muestras por ciclo de subportadora)
 reg [2:0] ph = 3'd0;
 reg       hs_d = 1'b0;
 reg       line_odd = 1'b0;
-reg [6:0] hpos = 7'd0;
+reg [8:0] hpos = 9'd0;
 
 // Matriz rápida RGB -> Y, I, Q (escala Q8 aproximada para Q2.21)
 // Y  =  0.299*R + 0.587*G + 0.114*B
@@ -39,8 +39,8 @@ wire signed [19:0] q_raw = (r * 12'd54)  - (g * 12'd134) + (b * 12'd80);
 
 // Escalado a Q2.21 (~0.714V para blanco máximo)
 wire signed [23:0] y_v = (y_raw <<< 4) - (y_raw <<< 1);
-wire signed [23:0] i_v = (i_raw <<< 3);
-wire signed [23:0] q_v = (ntsc || !line_odd) ? (q_raw <<< 3) : -(q_raw <<< 3);
+wire signed [23:0] i_v = (i_raw <<< 4);
+wire signed [23:0] q_v = (ntsc || !line_odd) ? (q_raw <<< 4) : -(q_raw <<< 4);
 
 // Seno y coseno de 8 puntos (valores -1, -0.7, 0, +0.7, +1 en Q8)
 function automatic signed [9:0] sin8(input [2:0] p);
@@ -63,8 +63,8 @@ wire signed [9:0] c_val = sin8(ph + 3'd2);
 wire signed [33:0] chroma_m = (i_v * s_val) + (q_v * c_val);
 wire signed [23:0] chroma_v = chroma_m[31:8];
 
-// Colorburst en el back porch (ventana simple tras el flanco de subida de hs)
-wire in_burst = (!hs && !vs && hb && (hpos >= 7'd4) && (hpos < 7'd36));
+// Colorburst en el back porch (ventana ajustada para no afectar al sync ni al active video)
+wire in_burst = (!hs && !vs && hb && (hpos >= 9'd12) && (hpos < 9'd44));
 wire signed [23:0] burst_v = (V_BURST * s_val) >>> 8;
 
 always @(posedge clk) begin
@@ -72,18 +72,17 @@ always @(posedge clk) begin
 		ph       <= 3'd0;
 		hs_d     <= 1'b0;
 		line_odd <= 1'b0;
-		hpos     <= 7'd0;
+		hpos     <= 9'd0;
 		comp     <= 24'sd0;
 	end else if (ce) begin
 		hs_d <= hs;
 		ph   <= ph + 3'd1;
 
 		if (hs && !hs_d) begin
-			hpos     <= 7'd0;
+			hpos     <= 9'd0;
 			line_odd <= ~line_odd;
-			// En NTSC/PAL el burst mantiene referencia de fase
 		end else if (~&hpos) begin
-			hpos <= hpos + 7'd1;
+			hpos <= hpos + 9'd1;
 		end
 
 		if (hs || vs) begin
