@@ -549,8 +549,8 @@ end else if (ce) begin
 		end
 	end
 
-	cg <= 18'sd4096; // ganancia 1.0x (color completo)
-	sg <= 18'sd0;
+	cg <= -18'sd2250; // 5325 * cos(115°) - 1.3x saturacion
+	sg <=  18'sd4826; // 5325 * sin(115°) - 1.3x saturacion
 end
 
 logic signed [17:0] i_cor, q_cor, i_sm, q_sm;
