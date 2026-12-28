@@ -569,11 +569,6 @@ wire signed [36:0] qcor_m = qbox * cg - ibox * sg;
 wire signed [17:0] i_err  = i_cor - i_sm;
 wire signed [17:0] q_err  = q_cor - q_sm;
 
-// PAL Delay Line (desactivado el promediado destructivo de fases opuestas en v23)
-// Se pasa i_cor/q_cor directamente para evitar la cancelacion de croma en violeta/verde/amarillo
-wire signed [17:0] i_out_sel = i_cor;
-wire signed [17:0] q_out_sel = q_cor;
-
 always_ff @(posedge clk) if (reset) begin
 	i_cor <= 18'sd0;
 	q_cor <= 18'sd0;
@@ -582,8 +577,8 @@ always_ff @(posedge clk) if (reset) begin
 end else if (ce) begin
 	i_cor <= icor_m[29:12];
 	q_cor <= qcor_m[29:12];
-	i_sm  <= |chroma_trail ? (i_sm + (i_err >>> chroma_trail)) : i_out_sel;
-	q_sm  <= |chroma_trail ? (q_sm + (q_err >>> chroma_trail)) : q_out_sel;
+	i_sm  <= |chroma_trail ? (i_sm + (i_err >>> chroma_trail)) : i_cor;
+	q_sm  <= |chroma_trail ? (q_sm + (q_err >>> chroma_trail)) : q_cor;
 end
 
 logic signed [15:0] y_bw;
