@@ -40,7 +40,7 @@ wire signed [19:0] q_raw = (r * 12'd54)  - (g * 12'd134) + (b * 12'd80);
 // Escalado a Q2.21 (~0.714V para blanco máximo)
 wire signed [23:0] y_v = (y_raw <<< 4) - (y_raw <<< 1);
 wire signed [23:0] i_v = (i_raw <<< 4);
-wire signed [23:0] q_v = (ntsc || !line_odd) ? (q_raw <<< 4) : -(q_raw <<< 4);
+wire signed [23:0] q_v = (q_raw <<< 4);
 
 // Seno y coseno de 8 puntos (valores -1, -0.7, 0, +0.7, +1 en Q8)
 function automatic signed [9:0] sin8(input [2:0] p);

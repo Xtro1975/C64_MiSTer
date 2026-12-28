@@ -413,7 +413,7 @@ always_ff @(posedge clk) if (reset) begin
 	q_dem <= 18'sd0;
 end else if (ce) begin
 	i_dem <= i_mul[26:9];                   // undo the table's 511 scale
-	q_dem <= -q_mul[26:9];
+	q_dem <= q_mul[26:9];
 end
 
 logic [SPC-1:0][17:0] ibuf, qbuf;
@@ -550,13 +550,13 @@ end else if (ce) begin
 	end
 
 	if (ntsc) begin
-		// NTSC: 180° a 1.2x (invierte el marron/naranja hacia el azul del C64)
-		cg <= -18'sd4915;
-		sg <=  18'sd0;
+		// NTSC: 230° a 1.2x
+		cg <= -18'sd3159; // 4915 * cos(230°) - 1.2x saturacion
+		sg <= -18'sd3765; // 4915 * sin(230°) - 1.2x saturacion
 	end else begin
-		// PAL: v14 calibrado (110° a 1.2x)
-		cg <= -18'sd1681; // 4915 * cos(110°) - 1.2x saturacion
-		sg <=  18'sd4619; // 4915 * sin(110°) - 1.2x saturacion
+		// PAL: 230° a 1.2x (igual que NTSC validado)
+		cg <= -18'sd3159; // 4915 * cos(230°) - 1.2x saturacion
+		sg <= -18'sd3765; // 4915 * sin(230°) - 1.2x saturacion
 	end
 end
 
@@ -569,6 +569,11 @@ wire signed [36:0] qcor_m = qbox * cg - ibox * sg;
 wire signed [17:0] i_err  = i_cor - i_sm;
 wire signed [17:0] q_err  = q_cor - q_sm;
 
+// PAL Delay Line (desactivado el promediado destructivo de fases opuestas en v23)
+// Se pasa i_cor/q_cor directamente para evitar la cancelacion de croma en violeta/verde/amarillo
+wire signed [17:0] i_out_sel = i_cor;
+wire signed [17:0] q_out_sel = q_cor;
+
 always_ff @(posedge clk) if (reset) begin
 	i_cor <= 18'sd0;
 	q_cor <= 18'sd0;
@@ -577,8 +582,8 @@ always_ff @(posedge clk) if (reset) begin
 end else if (ce) begin
 	i_cor <= icor_m[29:12];
 	q_cor <= qcor_m[29:12];
-	i_sm  <= |chroma_trail ? (i_sm + (i_err >>> chroma_trail)) : i_cor;
-	q_sm  <= |chroma_trail ? (q_sm + (q_err >>> chroma_trail)) : q_cor;
+	i_sm  <= |chroma_trail ? (i_sm + (i_err >>> chroma_trail)) : i_out_sel;
+	q_sm  <= |chroma_trail ? (q_sm + (q_err >>> chroma_trail)) : q_out_sel;
 end
 
 logic signed [15:0] y_bw;
