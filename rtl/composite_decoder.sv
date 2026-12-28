@@ -549,8 +549,15 @@ end else if (ce) begin
 		end
 	end
 
-	cg <= -18'sd2250; // 5325 * cos(115°) - 1.3x saturacion
-	sg <=  18'sd4826; // 5325 * sin(115°) - 1.3x saturacion
+	if (ntsc) begin
+		// NTSC: 180° a 1.2x (invierte el marron/naranja hacia el azul del C64)
+		cg <= -18'sd4915;
+		sg <=  18'sd0;
+	end else begin
+		// PAL: v14 calibrado (110° a 1.2x)
+		cg <= -18'sd1681; // 4915 * cos(110°) - 1.2x saturacion
+		sg <=  18'sd4619; // 4915 * sin(110°) - 1.2x saturacion
+	end
 end
 
 logic signed [17:0] i_cor, q_cor, i_sm, q_sm;
