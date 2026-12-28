@@ -1511,7 +1511,7 @@ composite_decoder #(.SPC(8), .HCNT_W(12), .LUMA_LP(4), .PIX_DIV(4)) composite_de
 	.sharpness({status[105:104], 2'b00}),
 	.black_stretch(2'd0),
 	.brightness(comp_brightness),
-	.contrast(16'd3200),
+	.contrast(16'd3600),
 	.comb_mode(composite_premium ? 2'd2 : 2'd0),
 	.ce_out(),
 	.pix_out(comp_pix),
