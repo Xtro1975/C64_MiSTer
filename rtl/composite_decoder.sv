@@ -488,6 +488,21 @@ wire signed [25:0] cg_sat = cg_raw * $signed({1'b0, sat});
 wire signed [25:0] sg_sat = sg_raw * $signed({1'b0, sat});
 /* verilator lint_on UNUSEDSIGNAL */
 
+// Ajuste dinamico de Hue y Saturation sobre la base validada de 230° @ 1.2x
+localparam signed [17:0] CG_BASE = -18'sd3159; // 4915 * cos(230°)
+localparam signed [17:0] SG_BASE = -18'sd3765; // 4915 * sin(230°)
+wire signed [10:0] hue_c_dyn = sine(hue + 8'd64);
+wire signed [10:0] hue_s_dyn = sine(hue);
+/* verilator lint_off UNUSEDSIGNAL */
+wire signed [29:0] cg_rot_m  = CG_BASE * hue_c_dyn - SG_BASE * hue_s_dyn;
+wire signed [29:0] sg_rot_m  = CG_BASE * hue_s_dyn + SG_BASE * hue_c_dyn;
+wire signed [17:0] cg_rot    = cg_rot_m[26:9];
+wire signed [17:0] sg_rot    = sg_rot_m[26:9];
+wire        [8:0]  sat_scale = (sat == 8'd0) ? 9'd0 : ({1'b0, sat} + 9'd1);
+wire signed [27:0] cg_dyn_sat = cg_rot * $signed({1'b0, sat_scale});
+wire signed [27:0] sg_dyn_sat = sg_rot * $signed({1'b0, sat_scale});
+/* verilator lint_on UNUSEDSIGNAL */
+
 always_ff @(posedge clk) if (reset) begin
 	ib_acc <= 23'sd0;
 	qb_acc <= 23'sd0;
@@ -549,15 +564,9 @@ end else if (ce) begin
 		end
 	end
 
-	if (ntsc) begin
-		// NTSC: 230° a 1.2x
-		cg <= -18'sd3159; // 4915 * cos(230°) - 1.2x saturacion
-		sg <= -18'sd3765; // 4915 * sin(230°) - 1.2x saturacion
-	end else begin
-		// PAL: 230° a 1.2x (igual que NTSC validado)
-		cg <= -18'sd3159; // 4915 * cos(230°) - 1.2x saturacion
-		sg <= -18'sd3765; // 4915 * sin(230°) - 1.2x saturacion
-	end
+	// Base calibrada a 230° @ 1.2x (NTSC y PAL) con ajuste dinamico de Hue y Saturation
+	cg <= cg_dyn_sat[25:8];
+	sg <= sg_dyn_sat[25:8];
 end
 
 logic signed [17:0] i_cor, q_cor, i_sm, q_sm;
