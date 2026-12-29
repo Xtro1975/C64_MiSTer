@@ -99,7 +99,10 @@ localparam CONF_STR = {
 	"P1O[31:30],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
 	"P1O[100:99],Composite Filter,Off,Budget TV,Premium TV;",
 	"P1O[103:101],Comp. Brightness,Japan,USA,More,Much More,Too Much;",
-	"P1O[105:104],Comp. Sharpness,Off,Low,Medium,High;",
+	"P1O[107:104],Comp. Sharpness,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15;",
+	"P1O[111:108],Comp. Chroma Trail,3 (Def),4,5,6,7,8,9,10,11,12,13,14,15,0,1,2;",
+	"P1O[114:112],Comp. Saturation,Max (255),224,192,160,128,96,64,0;",
+	"P1O[117:115],Comp. Hue,0,+8,+16,+24,-24,-16,-8,+32;",
 	"P1-;",
 	"P1O[13],Left SID,6581,8580;",
 	"P1O[16],Right SID,6581,8580;",
@@ -1505,10 +1508,22 @@ composite_decoder #(.SPC(8), .HCNT_W(12), .LUMA_LP(4), .PIX_DIV(4)) composite_de
 	.ce(comp_ce),
 	.ntsc(ntsc),
 	.comp(comp_wave),
-	.sat(8'd255),
-	.hue(8'd0),
-	.chroma_trail(composite_premium ? 4'd2 : 4'd3),
-	.sharpness({status[105:104], 2'b00}),
+	.sat(status[114:112] == 3'd0 ? 8'd255 :
+	     status[114:112] == 3'd1 ? 8'd224 :
+	     status[114:112] == 3'd2 ? 8'd192 :
+	     status[114:112] == 3'd3 ? 8'd160 :
+	     status[114:112] == 3'd4 ? 8'd128 :
+	     status[114:112] == 3'd5 ? 8'd96  :
+	     status[114:112] == 3'd6 ? 8'd64  : 8'd0),
+	.hue(status[117:115] == 3'd0 ? 8'd0   :
+	     status[117:115] == 3'd1 ? 8'd8   :
+	     status[117:115] == 3'd2 ? 8'd16  :
+	     status[117:115] == 3'd3 ? 8'd24  :
+	     status[117:115] == 3'd4 ? 8'd232 :
+	     status[117:115] == 3'd5 ? 8'd240 :
+	     status[117:115] == 3'd6 ? 8'd248 : 8'd32),
+	.chroma_trail(status[111:108] + 4'd3),
+	.sharpness(status[107:104]),
 	.black_stretch(2'd0),
 	.brightness(comp_brightness),
 	.contrast(16'd3600),
